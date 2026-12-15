@@ -1,1 +1,0 @@
-# thaliscan-ai
