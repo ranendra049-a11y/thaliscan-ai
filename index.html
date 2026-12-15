@@ -1,0 +1,1202 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ThaliScan (thaliscan.in) — AI Nutrition Breakdown for Indian Thalis & Meals</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome for clean icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        saffron: {
+                            50: '#fff8ed',
+                            100: '#ffefd4',
+                            200: '#ffdba8',
+                            300: '#ffc070',
+                            400: '#ff9a36',
+                            500: '#f97316',
+                            600: '#ea580c',
+                            700: '#c2410c',
+                        },
+                        emerald: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            800: '#065f46',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scanner Laser Animation */
+        @keyframes scanLaser {
+            0% { top: 4%; opacity: 0.2; }
+            15% { opacity: 1; }
+            85% { opacity: 1; }
+            100% { top: 94%; opacity: 0.2; }
+        }
+        .scanner-laser {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #f97316, #10b981, #f97316, transparent);
+            box-shadow: 0 0 15px 3px rgba(249, 115, 22, 0.75);
+            animation: scanLaser 2.2s ease-in-out infinite alternate;
+            z-index: 20;
+        }
+        .scanner-grid {
+            background-image: 
+                linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255,255,255,0.12) 1px, transparent 1px);
+            background-size: 28px 28px;
+        }
+        /* Smooth Drawer Transition */
+        .drawer-transition {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-saffron-200 selection:text-saffron-900 min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container (Replaces alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header & Branding -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-4">
+            <!-- Brand Logo -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-saffron-500 via-amber-500 to-emerald-600 flex items-center justify-center text-white shadow-md shadow-saffron-500/20 shrink-0">
+                    <i class="fa-solid fa-bowl-food text-lg sm:text-xl"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-display font-extrabold text-xl sm:text-2xl tracking-tight text-slate-900">
+                            Thali<span class="text-saffron-600">Scan</span>
+                        </span>
+                        <span class="hidden xs:inline-block text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-saffron-100 text-saffron-700 border border-saffron-200">
+                            thaliscan.in
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 hidden md:block">
+                        Instant AI Nutrition Breakdown for Indian Thalis &amp; Everyday Meals
+                    </p>
+                </div>
+            </div>
+
+            <!-- Right Actions: Daily Log Drawer Button -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="hidden sm:flex flex-col items-end mr-1">
+                    <span class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Today's Intake</span>
+                    <span class="text-xs font-bold text-slate-700"><span id="header-cal-count">0</span> / 2,000 kcal</span>
+                </div>
+                <button id="open-log-btn" type="button" class="relative inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-sm font-semibold transition shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-book-medical text-emerald-400"></i>
+                    <span>Daily Log</span>
+                    <span id="log-badge-count" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-xs font-bold rounded-full bg-saffron-500 text-white">
+                        0
+                    </span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-6">
+
+        <!-- Compact Page Heading -->
+        <div class="max-w-3xl mx-auto text-center space-y-1">
+            <h1 class="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-slate-900">
+                Know What’s on Your Thali in Seconds.
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-500">
+                Upload a meal photo for instant Indian dish-by-dish calories &amp; macros.
+            </p>
+        </div>
+
+        <!-- Scanner Zone -->
+        <div class="max-w-3xl mx-auto">
+            
+            <!-- Upload Scanner Zone -->
+            <section class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-7 space-y-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="font-display font-bold text-lg sm:text-xl text-slate-900">1. Upload Meal Photo</h2>
+                        <p class="text-xs sm:text-sm text-slate-500">Supports JPG, PNG, and WebP food images</p>
+                    </div>
+                    <button id="reset-scanner-btn" type="button" class="hidden text-xs font-semibold text-slate-500 hover:text-saffron-600 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+                        <i class="fa-solid fa-rotate-left mr-1"></i> New Photo
+                    </button>
+                </div>
+
+                <!-- Dropzone Area -->
+                <div id="drop-zone" class="relative border-2 border-dashed border-slate-300 hover:border-saffron-500 bg-slate-50/70 hover:bg-saffron-50/30 rounded-2xl p-6 sm:p-10 text-center transition-all cursor-pointer group">
+                    <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" class="hidden">
+
+                    <div class="space-y-4">
+                        <div class="w-16 h-16 mx-auto rounded-2xl bg-saffron-100 text-saffron-600 group-hover:scale-105 transition-transform flex items-center justify-center shadow-inner">
+                            <i class="fa-solid fa-camera-retro text-2xl"></i>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-base font-bold text-slate-800">
+                                Drag &amp; drop your meal photo here
+                            </p>
+                            <p class="text-xs sm:text-sm text-slate-500">
+                                or select an image from your device to scan your thali
+                            </p>
+                        </div>
+                        <div class="flex items-center justify-center pt-2">
+                            <button id="browse-btn" type="button" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-saffron-600 hover:bg-saffron-700 text-white font-semibold text-sm shadow-sm transition cursor-pointer">
+                                <i class="fa-regular fa-image"></i>
+                                <span>Choose Photo</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Image Preview & Scanner Overlay (Hidden until image loaded) -->
+                <div id="preview-container" class="hidden space-y-4">
+                    <div class="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 aspect-[16/10] max-h-[360px] flex items-center justify-center">
+                        <img id="preview-image" src="" alt="Meal Preview" class="w-full h-full object-contain">
+                        
+                        <!-- AI Scanning Animation Overlay -->
+                        <div id="scanner-overlay" class="hidden absolute inset-0 bg-slate-950/65 backdrop-blur-[2px] scanner-grid flex flex-col items-center justify-center p-6 text-center">
+                            <div class="scanner-laser"></div>
+                            <div class="w-14 h-14 rounded-2xl bg-saffron-500/20 border border-saffron-400/50 flex items-center justify-center text-saffron-400 mb-3 animate-pulse">
+                                <i class="fa-solid fa-microchip text-2xl"></i>
+                            </div>
+                            <p class="font-display font-bold text-white text-lg">Analyzing Your Thali with AI...</p>
+                            <p id="scan-status-text" class="text-xs sm:text-sm text-slate-300 mt-1">Detecting rotis, sabzis, dal, rice &amp; portion sizes...</p>
+                        </div>
+                    </div>
+
+                    <!-- Scan CTA Button -->
+                    <button id="scan-cta-btn" type="button" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-saffron-600 to-amber-600 hover:from-saffron-500 hover:to-amber-500 active:scale-[0.99] text-white font-display font-bold text-base shadow-lg shadow-saffron-600/25 flex items-center justify-center gap-2.5 transition cursor-pointer">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span>Scan Meal with AI</span>
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- Interactive Nutrition Dashboard (Hidden until scan completes) -->
+        <section id="results-dashboard" class="hidden space-y-6 pt-2">
+            
+            <!-- Top Header Bar for Results -->
+            <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="space-y-1.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-saffron-100 text-saffron-700">
+                            AI Scan Complete
+                        </span>
+                        <div id="dietary-tags-container" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+                    <h2 id="meal-title" class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
+                        Scanned Meal Breakdown
+                    </h2>
+                    <p id="meal-summary-subtitle" class="text-xs sm:text-sm text-slate-500">
+                        Adjust item portions below to recalculate macros in real time.
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3 shrink-0">
+                    <!-- Health Score Badge -->
+                    <div class="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+                        <div class="text-right">
+                            <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">Health Score</span>
+                            <span class="font-display font-extrabold text-xl text-emerald-800"><span id="health-score-val">8</span>/10</span>
+                        </div>
+                        <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                            <i class="fa-solid fa-heart-pulse"></i>
+                        </div>
+                    </div>
+
+                    <!-- Save to Today's Log CTA -->
+                    <button id="save-to-log-btn" type="button" class="inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-display font-bold text-sm shadow-md transition cursor-pointer">
+                        <i class="fa-solid fa-plus-circle text-emerald-400"></i>
+                        <span>Save to Today's Log</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Summary KPI Cards -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
+                <!-- Total Calories -->
+                <div class="col-span-2 sm:col-span-1 bg-gradient-to-br from-saffron-500 to-amber-600 text-white rounded-2xl p-4 sm:p-5 shadow-md shadow-saffron-500/15">
+                    <div class="flex items-center justify-between text-saffron-100 text-xs font-semibold uppercase tracking-wider">
+                        <span>Calories</span>
+                        <i class="fa-solid fa-fire-flame-curved"></i>
+                    </div>
+                    <div class="mt-2 flex items-baseline gap-1">
+                        <span id="kpi-calories" class="font-display font-extrabold text-3xl">0</span>
+                        <span class="text-xs font-medium text-saffron-100">kcal</span>
+                    </div>
+                </div>
+
+                <!-- Protein -->
+                <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
+                        <span>Protein</span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                    </div>
+                    <div class="mt-2 flex items-baseline gap-1">
+                        <span id="kpi-protein" class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">0</span>
+                        <span class="text-xs font-semibold text-slate-500">g</span>
+                    </div>
+                    <span id="kpi-protein-pct" class="text-[11px] font-medium text-emerald-600 mt-1 block">0% of kcal</span>
+                </div>
+
+                <!-- Carbs -->
+                <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
+                        <span>Carbs</span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-saffron-500"></span>
+                    </div>
+                    <div class="mt-2 flex items-baseline gap-1">
+                        <span id="kpi-carbs" class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">0</span>
+                        <span class="text-xs font-semibold text-slate-500">g</span>
+                    </div>
+                    <span id="kpi-carbs-pct" class="text-[11px] font-medium text-saffron-600 mt-1 block">0% of kcal</span>
+                </div>
+
+                <!-- Fats -->
+                <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
+                        <span>Fats</span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                    </div>
+                    <div class="mt-2 flex items-baseline gap-1">
+                        <span id="kpi-fat" class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">0</span>
+                        <span class="text-xs font-semibold text-slate-500">g</span>
+                    </div>
+                    <span id="kpi-fat-pct" class="text-[11px] font-medium text-amber-600 mt-1 block">0% of kcal</span>
+                </div>
+
+                <!-- Fiber -->
+                <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
+                        <span>Fiber</span>
+                        <i class="fa-solid fa-seedling text-teal-500"></i>
+                    </div>
+                    <div class="mt-2 flex items-baseline gap-1">
+                        <span id="kpi-fiber" class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">0</span>
+                        <span class="text-xs font-semibold text-slate-500">g</span>
+                    </div>
+                    <span class="text-[11px] font-medium text-teal-600 mt-1 block">Gut &amp; glycemic support</span>
+                </div>
+            </div>
+
+            <!-- Macro Distribution Bar & AI Nutrition Tips Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Macro Distribution Chart Card (5 cols) -->
+                <div class="lg:col-span-5 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-6 flex flex-col justify-between space-y-5">
+                    <div>
+                        <h3 class="font-display font-bold text-lg text-slate-900">Caloric Macro Split</h3>
+                        <p class="text-xs text-slate-500">Energy contribution by macronutrient</p>
+                    </div>
+
+                    <!-- Segmented Horizontal Bar -->
+                    <div class="space-y-3">
+                        <div class="w-full h-5 rounded-full bg-slate-100 overflow-hidden flex p-0.5 gap-0.5">
+                            <div id="macro-bar-protein" style="width: 25%" class="h-full bg-emerald-500 rounded-l-full transition-all duration-300" title="Protein"></div>
+                            <div id="macro-bar-carbs" style="width: 50%" class="h-full bg-saffron-500 transition-all duration-300" title="Carbs"></div>
+                            <div id="macro-bar-fat" style="width: 25%" class="h-full bg-amber-400 rounded-r-full transition-all duration-300" title="Fats"></div>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 pt-1 text-xs">
+                            <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                                <div class="flex items-center gap-1.5 font-semibold text-emerald-800">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Protein
+                                </div>
+                                <div class="font-bold text-slate-900 mt-1"><span id="legend-protein-kcal">0</span> kcal</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-saffron-50/70 border border-saffron-100">
+                                <div class="flex items-center gap-1.5 font-semibold text-saffron-800">
+                                    <span class="w-2 h-2 rounded-full bg-saffron-500"></span> Carbs
+                                </div>
+                                <div class="font-bold text-slate-900 mt-1"><span id="legend-carbs-kcal">0</span> kcal</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-100">
+                                <div class="flex items-center gap-1.5 font-semibold text-amber-800">
+                                    <span class="w-2 h-2 rounded-full bg-amber-400"></span> Fats
+                                </div>
+                                <div class="font-bold text-slate-900 mt-1"><span id="legend-fat-kcal">0</span> kcal</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="text-xs text-slate-500 bg-slate-50 rounded-xl p-3 border border-slate-100">
+                        <i class="fa-solid fa-circle-info text-slate-400 mr-1"></i>
+                        Balanced Indian meals typically aim for <strong>20–30% protein</strong>, <strong>45–55% complex carbs</strong>, and <strong>20–30% healthy fats</strong>.
+                    </div>
+                </div>
+
+                <!-- Actionable Indian Nutrition Tips Card (7 cols) -->
+                <div class="lg:col-span-7 bg-gradient-to-br from-emerald-50/90 via-white to-saffron-50/60 rounded-3xl border border-emerald-200/80 shadow-sm p-5 sm:p-6 space-y-4">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-leaf"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-display font-bold text-lg text-slate-900">Smart Thali Nutrition Tips</h3>
+                            <p class="text-xs text-slate-500">Personalized Indian dietary insights for this plate</p>
+                        </div>
+                    </div>
+
+                    <ul id="nutrition-tips-list" class="space-y-2.5">
+                        <!-- Dynamically populated tips -->
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Itemized Dish Breakdown -->
+            <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-7 space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-display font-bold text-lg sm:text-xl text-slate-900">Itemized Dish Breakdown</h3>
+                        <p class="text-xs sm:text-sm text-slate-500">Customize portion multipliers (0.5x – 2x) or remove items you didn't eat</p>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl self-start sm:self-auto">
+                        <span id="active-items-count">0</span> items on plate
+                    </span>
+                </div>
+
+                <div id="dish-items-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Dynamically populated dish cards -->
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200/80 mt-12 py-6">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+            <div class="flex items-center gap-2">
+                <span class="font-display font-bold text-slate-800 text-sm">ThaliScan</span>
+                <span>•</span>
+                <span>thaliscan.in</span>
+            </div>
+            <p class="text-center sm:text-right">
+                AI estimates are for informational &amp; wellness tracking purposes. Actual macros vary by home/restaurant oil &amp; ghee preparation.
+            </p>
+        </div>
+    </footer>
+
+    <!-- Daily Log Slide-Over Drawer -->
+    <div id="log-drawer-backdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden transition-opacity"></div>
+    <aside id="log-drawer" class="fixed top-0 right-0 bottom-0 w-full max-w-md bg-white z-50 shadow-2xl transform translate-x-full drawer-transition flex flex-col">
+        <!-- Drawer Header -->
+        <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-saffron-100 text-saffron-600 flex items-center justify-center">
+                    <i class="fa-solid fa-calendar-day"></i>
+                </div>
+                <div>
+                    <h2 class="font-display font-bold text-lg text-slate-900">Today's Nutrition Log</h2>
+                    <p id="today-date-label" class="text-xs text-slate-500">Daily Goal Progress</p>
+                </div>
+            </div>
+            <button id="close-log-btn" type="button" class="w-9 h-9 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <!-- Daily Progress Summary -->
+        <div class="p-5 bg-slate-50 border-b border-slate-200 space-y-4">
+            <!-- Calorie Goal Bar -->
+            <div class="space-y-1.5">
+                <div class="flex justify-between text-xs font-bold">
+                    <span class="text-slate-700">Calories Consumed</span>
+                    <span class="text-saffron-600"><span id="drawer-cal-total">0</span> / 2,000 kcal</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                    <div id="drawer-cal-bar" style="width: 0%" class="h-full bg-gradient-to-r from-saffron-500 to-amber-500 rounded-full transition-all duration-300"></div>
+                </div>
+            </div>
+
+            <!-- Protein Goal Bar -->
+            <div class="space-y-1.5">
+                <div class="flex justify-between text-xs font-bold">
+                    <span class="text-slate-700">Protein Goal</span>
+                    <span class="text-emerald-600"><span id="drawer-protein-total">0</span> / 90 g</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                    <div id="drawer-protein-bar" style="width: 0%" class="h-full bg-emerald-500 rounded-full transition-all duration-300"></div>
+                </div>
+            </div>
+
+            <!-- Mini Macro Row -->
+            <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+                <div class="bg-white p-2 rounded-xl border border-slate-200/80">
+                    <span class="block text-[10px] uppercase font-bold text-slate-400">Carbs</span>
+                    <span class="font-bold text-sm text-slate-800"><span id="drawer-carbs-total">0</span>g</span>
+                </div>
+                <div class="bg-white p-2 rounded-xl border border-slate-200/80">
+                    <span class="block text-[10px] uppercase font-bold text-slate-400">Fats</span>
+                    <span class="font-bold text-sm text-slate-800"><span id="drawer-fat-total">0</span>g</span>
+                </div>
+                <div class="bg-white p-2 rounded-xl border border-slate-200/80">
+                    <span class="block text-[10px] uppercase font-bold text-slate-400">Fiber</span>
+                    <span class="font-bold text-sm text-slate-800"><span id="drawer-fiber-total">0</span>g</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Logged Meals List -->
+        <div id="logged-meals-list" class="flex-1 overflow-y-auto p-5 space-y-3">
+            <!-- Dynamically populated -->
+        </div>
+
+        <!-- Drawer Footer -->
+        <div class="p-4 border-t border-slate-200 bg-white flex items-center justify-between">
+            <button id="clear-log-btn" type="button" class="text-xs font-semibold text-rose-600 hover:text-rose-700 px-3 py-2 rounded-xl hover:bg-rose-50 transition cursor-pointer">
+                <i class="fa-solid fa-trash-can mr-1"></i> Clear Today's Log
+            </button>
+            <button id="done-log-btn" type="button" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition cursor-pointer">
+                Done
+            </button>
+        </div>
+    </aside>
+
+    <!-- Application Logic -->
+    <script>
+        /**
+         * ThaliScan (thaliscan.in) Core Application
+         * Features:
+         * - Gemini Vision API integration with Structured JSON Schema
+         * - Interactive Quick-Test Sample Meals
+         * - Real-time portion multiplier adjustments & itemized recalculations
+         * - Persistent Daily Nutrition Log via localStorage
+         */
+
+        // ==========================================
+        // 1. STATE & CONSTANTS
+        // ==========================================
+        const apiKey = ""; // Runtime-provided API key for Gemini API
+        const GEMINI_MODEL = "gemini-3-flash-preview";
+        const STORAGE_KEY = "thaliscan_daily_log_v1";
+        const DAILY_CAL_GOAL = 2000;
+        const DAILY_PROTEIN_GOAL = 90;
+
+        let currentImageBase64 = null;
+        let currentImageMimeType = "image/jpeg";
+        let currentScanData = null; // Stores current meal items, healthScore, tags, tips
+
+        // ==========================================
+        // 2. DOM ELEMENT REFERENCES
+        // ==========================================
+        const dropZone = document.getElementById("drop-zone");
+        const fileInput = document.getElementById("file-input");
+        const browseBtn = document.getElementById("browse-btn");
+        const previewContainer = document.getElementById("preview-container");
+        const previewImage = document.getElementById("preview-image");
+        const resetScannerBtn = document.getElementById("reset-scanner-btn");
+        const scanCtaBtn = document.getElementById("scan-cta-btn");
+        const scannerOverlay = document.getElementById("scanner-overlay");
+        const scanStatusText = document.getElementById("scan-status-text");
+
+        const resultsDashboard = document.getElementById("results-dashboard");
+        const mealTitleEl = document.getElementById("meal-title");
+        const dietaryTagsContainer = document.getElementById("dietary-tags-container");
+        const healthScoreValEl = document.getElementById("health-score-val");
+        const saveToLogBtn = document.getElementById("save-to-log-btn");
+
+        const kpiCaloriesEl = document.getElementById("kpi-calories");
+        const kpiProteinEl = document.getElementById("kpi-protein");
+        const kpiCarbsEl = document.getElementById("kpi-carbs");
+        const kpiFatEl = document.getElementById("kpi-fat");
+        const kpiFiberEl = document.getElementById("kpi-fiber");
+        const kpiProteinPctEl = document.getElementById("kpi-protein-pct");
+        const kpiCarbsPctEl = document.getElementById("kpi-carbs-pct");
+        const kpiFatPctEl = document.getElementById("kpi-fat-pct");
+
+        const macroBarProtein = document.getElementById("macro-bar-protein");
+        const macroBarCarbs = document.getElementById("macro-bar-carbs");
+        const macroBarFat = document.getElementById("macro-bar-fat");
+        const legendProteinKcal = document.getElementById("legend-protein-kcal");
+        const legendCarbsKcal = document.getElementById("legend-carbs-kcal");
+        const legendFatKcal = document.getElementById("legend-fat-kcal");
+
+        const nutritionTipsList = document.getElementById("nutrition-tips-list");
+        const dishItemsContainer = document.getElementById("dish-items-container");
+        const activeItemsCountEl = document.getElementById("active-items-count");
+
+        // Drawer Elements
+        const openLogBtn = document.getElementById("open-log-btn");
+        const closeLogBtn = document.getElementById("close-log-btn");
+        const doneLogBtn = document.getElementById("done-log-btn");
+        const clearLogBtn = document.getElementById("clear-log-btn");
+        const logDrawer = document.getElementById("log-drawer");
+        const logDrawerBackdrop = document.getElementById("log-drawer-backdrop");
+        const loggedMealsList = document.getElementById("logged-meals-list");
+        const logBadgeCount = document.getElementById("log-badge-count");
+        const headerCalCount = document.getElementById("header-cal-count");
+
+        // ==========================================
+        // 3. TOAST NOTIFICATIONS (Non-blocking UI)
+        // ==========================================
+        function showToast(message, type = "info") {
+            const container = document.getElementById("toast-container");
+            const toast = document.createElement("div");
+            
+            const styles = {
+                success: "bg-emerald-900 text-white border-emerald-700",
+                error: "bg-rose-900 text-white border-rose-700",
+                info: "bg-slate-900 text-white border-slate-700"
+            };
+            const icons = {
+                success: "fa-circle-check text-emerald-400",
+                error: "fa-circle-exclamation text-rose-400",
+                info: "fa-sparkles text-saffron-400"
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-xl text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove("translate-y-2", "opacity-0");
+            });
+
+            setTimeout(() => {
+                toast.classList.add("translate-y-2", "opacity-0");
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // ==========================================
+        // 4. IMAGE UPLOAD, RESIZING & DRAG-AND-DROP
+        // ==========================================
+        function handleImageFile(file) {
+            if (!file) return;
+            if (!file.type.startsWith("image/")) {
+                showToast("Please upload a valid JPG, PNG, or WebP meal photo.", "error");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                // Resize image via canvas to max 1024px for fast, reliable API payloads
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 1024;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > maxDim || height > maxDim) {
+                        if (width > height) {
+                            height = Math.round((height * maxDim) / width);
+                            width = maxDim;
+                        } else {
+                            width = Math.round((width * maxDim) / height);
+                            height = maxDim;
+                        }
+                    }
+
+                    const canvas = document.createElement("canvas");
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext("2d");
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+                    currentImageBase64 = dataUrl.split(",")[1];
+                    currentImageMimeType = "image/jpeg";
+
+                    previewImage.src = dataUrl;
+                    dropZone.classList.add("hidden");
+                    previewContainer.classList.remove("hidden");
+                    resetScannerBtn.classList.remove("hidden");
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        browseBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            fileInput.click();
+        });
+
+        dropZone.addEventListener("click", () => fileInput.click());
+
+        fileInput.addEventListener("change", (e) => handleImageFile(e.target.files[0]));
+
+        dropZone.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            dropZone.classList.add("border-saffron-500", "bg-saffron-50/50");
+        });
+
+        dropZone.addEventListener("dragleave", () => {
+            dropZone.classList.remove("border-saffron-500", "bg-saffron-50/50");
+        });
+
+        dropZone.addEventListener("drop", (e) => {
+            e.preventDefault();
+            dropZone.classList.remove("border-saffron-500", "bg-saffron-50/50");
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleImageFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        resetScannerBtn.addEventListener("click", () => {
+            currentImageBase64 = null;
+            fileInput.value = "";
+            previewContainer.classList.add("hidden");
+            resetScannerBtn.classList.add("hidden");
+            dropZone.classList.remove("hidden");
+        });
+
+        // ==========================================
+        // 5. GEMINI VISION API INTEGRATION
+        // ==========================================
+        async function fetchWithBackoff(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) return response;
+                    if (response.status === 429 || response.status >= 500) {
+                        if (attempt === maxRetries) throw new Error(`API HTTP ${response.status}`);
+                    } else {
+                        const errText = await response.text();
+                        throw new Error(`API Error ${response.status}: ${errText}`);
+                    }
+                } catch (err) {
+                    if (attempt === maxRetries) throw err;
+                }
+                await new Promise((res) => setTimeout(res, delay));
+                delay *= 2;
+            }
+        }
+
+        async function analyzeMealWithGemini(base64Data, mimeType) {
+            const prompt = `You are an expert Indian clinical nutritionist and food recognition AI for ThaliScan (thaliscan.in).
+Analyze the uploaded food image carefully. Identify every distinct dish, bread (roti/naan/paratha/dosa/idli), curry, dal, rice, chutney, salad, sweet, or beverage visible on the plate/thali.
+Estimate realistic Indian serving portion descriptions, approximate weight in grams, calories (kcal), protein (g), carbs (g), fat (g), and dietary fiber (g) for each dish.
+Also provide:
+- A descriptive mealName (e.g., "Punjabi Paneer Thali" or "Masala Dosa Breakfast")
+- An overall healthScore from 1 to 10 (10 being exceptionally balanced, nutrient-dense, and moderate in oil/sugar)
+- 2 to 4 concise dietaryTags (e.g., "Vegetarian", "High Protein", "High Carb", "Gluten-Free", "Rich in Fiber")
+- 2 to 3 actionable, practical Indian nutrition tips tailored to this exact meal (e.g., pairing with curd/salad, portion balance, glycemic control).
+If the image does not appear to contain food, return an empty items array and explain in mealName.`;
+
+            const payload = {
+                contents: [
+                    {
+                        role: "user",
+                        parts: [
+                            { text: prompt },
+                            {
+                                inlineData: {
+                                    mimeType: mimeType,
+                                    data: base64Data
+                                }
+                            }
+                        ]
+                    }
+                ],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            mealName: { type: "STRING" },
+                            healthScore: { type: "INTEGER" },
+                            dietaryTags: {
+                                type: "ARRAY",
+                                items: { type: "STRING" }
+                            },
+                            nutritionTips: {
+                                type: "ARRAY",
+                                items: { type: "STRING" }
+                            },
+                            items: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        name: { type: "STRING" },
+                                        portion: { type: "STRING" },
+                                        weightGrams: { type: "NUMBER" },
+                                        calories: { type: "NUMBER" },
+                                        protein: { type: "NUMBER" },
+                                        carbs: { type: "NUMBER" },
+                                        fat: { type: "NUMBER" },
+                                        fiber: { type: "NUMBER" }
+                                    },
+                                    required: ["name", "portion", "weightGrams", "calories", "protein", "carbs", "fat", "fiber"]
+                                }
+                            }
+                        },
+                        required: ["mealName", "healthScore", "dietaryTags", "nutritionTips", "items"]
+                    }
+                }
+            };
+
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+            const response = await fetchWithBackoff(apiUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+            const rawJsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawJsonText) {
+                throw new Error("No structured nutrition data returned from Gemini.");
+            }
+            return JSON.parse(rawJsonText);
+        }
+
+        // Trigger Scan CTA
+        scanCtaBtn.addEventListener("click", async () => {
+            if (!currentImageBase64) {
+                showToast("Please select or capture a meal photo first.", "error");
+                return;
+            }
+
+            // Show scanning overlay
+            scannerOverlay.classList.remove("hidden");
+            scanCtaBtn.disabled = true;
+            scanCtaBtn.classList.add("opacity-60", "cursor-not-allowed");
+
+            const statusMessages = [
+                "Detecting dishes, breads, curries & sides...",
+                "Estimating katori & plate portion weights...",
+                "Calculating calories, protein, carbs & fiber...",
+                "Generating personalized Indian nutrition tips..."
+            ];
+            let msgIdx = 0;
+            const statusInterval = setInterval(() => {
+                msgIdx = (msgIdx + 1) % statusMessages.length;
+                scanStatusText.textContent = statusMessages[msgIdx];
+            }, 1400);
+
+            try {
+                const parsedData = await analyzeMealWithGemini(currentImageBase64, currentImageMimeType);
+                clearInterval(statusInterval);
+                scannerOverlay.classList.add("hidden");
+                scanCtaBtn.disabled = false;
+                scanCtaBtn.classList.remove("opacity-60", "cursor-not-allowed");
+
+                if (!parsedData.items || parsedData.items.length === 0) {
+                    showToast("Could not detect food items clearly. Try a closer, well-lit photo.", "error");
+                    return;
+                }
+
+                // Add default 1x multiplier to every item
+                parsedData.items = parsedData.items.map(item => ({ ...item, multiplier: 1 }));
+                loadScanResults(parsedData);
+                showToast("Thali analyzed successfully!", "success");
+            } catch (err) {
+                clearInterval(statusInterval);
+                scannerOverlay.classList.add("hidden");
+                scanCtaBtn.disabled = false;
+                scanCtaBtn.classList.remove("opacity-60", "cursor-not-allowed");
+                console.error(err);
+                showToast("AI scan encountered an issue. Please try again.", "error");
+            }
+        });
+
+        // ==========================================
+        // 6. INTERACTIVE NUTRITION DASHBOARD
+        // ==========================================
+        function loadScanResults(data) {
+            currentScanData = data;
+            resultsDashboard.classList.remove("hidden");
+
+            // Populate Header Info
+            mealTitleEl.textContent = data.mealName || "Scanned Indian Meal";
+            const clampedScore = Math.max(1, Math.min(10, Math.round(data.healthScore || 7)));
+            healthScoreValEl.textContent = clampedScore;
+
+            // Dietary Tags
+            dietaryTagsContainer.innerHTML = "";
+            (data.dietaryTags || []).forEach((tag) => {
+                const badge = document.createElement("span");
+                badge.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200/80";
+                badge.textContent = tag;
+                dietaryTagsContainer.appendChild(badge);
+            });
+
+            // Nutrition Tips
+            nutritionTipsList.innerHTML = "";
+            (data.nutritionTips || []).forEach((tip) => {
+                const li = document.createElement("li");
+                li.className = "flex items-start gap-2.5 text-xs sm:text-sm text-slate-700 bg-white/80 p-3 rounded-2xl border border-emerald-100";
+                li.innerHTML = `
+                    <i class="fa-solid fa-circle-check text-emerald-600 mt-0.5 shrink-0"></i>
+                    <span>${escapeHtml(tip)}</span>
+                `;
+                nutritionTipsList.appendChild(li);
+            });
+
+            renderDishItems();
+            recalculateTotals();
+
+            // Smooth scroll to results on mobile/tablet
+            resultsDashboard.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+
+        function renderDishItems() {
+            if (!currentScanData) return;
+            const items = currentScanData.items;
+            activeItemsCountEl.textContent = items.length;
+            dishItemsContainer.innerHTML = "";
+
+            if (items.length === 0) {
+                dishItemsContainer.innerHTML = `
+                    <div class="col-span-full text-center py-8 text-slate-400 text-sm">
+                        All items removed. Upload another meal photo above to scan again.
+                    </div>
+                `;
+                return;
+            }
+
+            const multipliers = [0.5, 1, 1.5, 2];
+
+            items.forEach((item, index) => {
+                const m = item.multiplier || 1;
+                const adjWeight = Math.round(item.weightGrams * m);
+                const adjCal = Math.round(item.calories * m);
+                const adjPro = (item.protein * m).toFixed(1);
+                const adjCarb = (item.carbs * m).toFixed(1);
+                const adjFat = (item.fat * m).toFixed(1);
+
+                const card = document.createElement("div");
+                card.className = "p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:shadow-sm transition flex flex-col justify-between gap-3";
+
+                const multiplierButtonsHtml = multipliers.map(val => {
+                    const isActive = m === val;
+                    return `
+                        <button type="button" data-index="${index}" data-mult="${val}"
+                            class="mult-btn px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                                isActive 
+                                ? "bg-saffron-600 text-white shadow-xs" 
+                                : "bg-white border border-slate-200 text-slate-600 hover:border-saffron-400"
+                            }">
+                            ${val}x
+                        </button>
+                    `;
+                }).join("");
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h4 class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(item.name)}</h4>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                ${escapeHtml(item.portion)} • <span class="font-semibold text-slate-700">${adjWeight}g</span>
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="font-display font-extrabold text-base text-saffron-600">${adjCal} kcal</span>
+                            <button type="button" data-index="${index}" class="remove-item-btn w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition cursor-pointer" title="Remove dish">
+                                <i class="fa-solid fa-xmark text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                        <!-- Macro Pills -->
+                        <div class="flex items-center gap-2 text-[11px] font-semibold">
+                            <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700">P: ${adjPro}g</span>
+                            <span class="px-2 py-0.5 rounded-md bg-saffron-50 text-saffron-700">C: ${adjCarb}g</span>
+                            <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700">F: ${adjFat}g</span>
+                        </div>
+
+                        <!-- Quantity Multiplier Controls -->
+                        <div class="flex items-center gap-1">
+                            ${multiplierButtonsHtml}
+                        </div>
+                    </div>
+                `;
+
+                dishItemsContainer.appendChild(card);
+            });
+
+            // Attach listeners for multiplier buttons & remove buttons
+            document.querySelectorAll(".mult-btn").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const idx = parseInt(btn.getAttribute("data-index"), 10);
+                    const mult = parseFloat(btn.getAttribute("data-mult"));
+                    currentScanData.items[idx].multiplier = mult;
+                    renderDishItems();
+                    recalculateTotals();
+                });
+            });
+
+            document.querySelectorAll(".remove-item-btn").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const idx = parseInt(btn.getAttribute("data-index"), 10);
+                    const removedName = currentScanData.items[idx].name;
+                    currentScanData.items.splice(idx, 1);
+                    renderDishItems();
+                    recalculateTotals();
+                    showToast(`Removed ${removedName}`, "info");
+                });
+            });
+        }
+
+        function recalculateTotals() {
+            if (!currentScanData) return;
+
+            let totalCal = 0;
+            let totalProtein = 0;
+            let totalCarbs = 0;
+            let totalFat = 0;
+            let totalFiber = 0;
+
+            currentScanData.items.forEach((item) => {
+                const m = item.multiplier || 1;
+                totalCal += item.calories * m;
+                totalProtein += item.protein * m;
+                totalCarbs += item.carbs * m;
+                totalFat += item.fat * m;
+                totalFiber += item.fiber * m;
+            });
+
+            const roundedCal = Math.round(totalCal);
+            const roundedPro = Math.round(totalProtein * 10) / 10;
+            const roundedCarb = Math.round(totalCarbs * 10) / 10;
+            const roundedFat = Math.round(totalFat * 10) / 10;
+            const roundedFiber = Math.round(totalFiber * 10) / 10;
+
+            kpiCaloriesEl.textContent = roundedCal;
+            kpiProteinEl.textContent = roundedPro;
+            kpiCarbsEl.textContent = roundedCarb;
+            kpiFatEl.textContent = roundedFat;
+            kpiFiberEl.textContent = roundedFiber;
+
+            // Calculate caloric distribution
+            const proKcal = Math.round(totalProtein * 4);
+            const carbKcal = Math.round(totalCarbs * 4);
+            const fatKcal = Math.round(totalFat * 9);
+            const macroKcalSum = proKcal + carbKcal + fatKcal;
+
+            let proPct = 0, carbPct = 0, fatPct = 0;
+            if (macroKcalSum > 0) {
+                proPct = Math.round((proKcal / macroKcalSum) * 100);
+                carbPct = Math.round((carbKcal / macroKcalSum) * 100);
+                fatPct = Math.max(0, 100 - proPct - carbPct);
+            }
+
+            kpiProteinPctEl.textContent = `${proPct}% of kcal`;
+            kpiCarbsPctEl.textContent = `${carbPct}% of kcal`;
+            kpiFatPctEl.textContent = `${fatPct}% of kcal`;
+
+            macroBarProtein.style.width = `${proPct}%`;
+            macroBarCarbs.style.width = `${carbPct}%`;
+            macroBarFat.style.width = `${fatPct}%`;
+
+            legendProteinKcal.textContent = proKcal;
+            legendCarbsKcal.textContent = carbKcal;
+            legendFatKcal.textContent = fatKcal;
+        }
+
+        // ==========================================
+        // 7. DAILY NUTRITION LOG (localStorage)
+        // ==========================================
+        function getTodayKey() {
+            const now = new Date();
+            return now.toISOString().split("T")[0]; // YYYY-MM-DD
+        }
+
+        function getDailyLogs() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : {};
+                const today = getTodayKey();
+                return Array.isArray(parsed[today]) ? parsed[today] : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveDailyLogs(entries) {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : {};
+                const today = getTodayKey();
+                parsed[today] = entries;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+            } catch (e) {
+                console.error("Storage error:", e);
+            }
+            updateDailyLogUI();
+        }
+
+        saveToLogBtn.addEventListener("click", () => {
+            if (!currentScanData || currentScanData.items.length === 0) {
+                showToast("No active meal items to save.", "error");
+                return;
+            }
+
+            let cal = 0, pro = 0, carb = 0, fat = 0, fib = 0;
+            currentScanData.items.forEach((item) => {
+                const m = item.multiplier || 1;
+                cal += item.calories * m;
+                pro += item.protein * m;
+                carb += item.carbs * m;
+                fat += item.fat * m;
+                fib += item.fiber * m;
+            });
+
+            const entry = {
+                id: Date.now().toString(),
+                time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                mealName: currentScanData.mealName,
+                itemCount: currentScanData.items.length,
+                calories: Math.round(cal),
+                protein: Math.round(pro * 10) / 10,
+                carbs: Math.round(carb * 10) / 10,
+                fat: Math.round(fat * 10) / 10,
+                fiber: Math.round(fib * 10) / 10
+            };
+
+            const logs = getDailyLogs();
+            logs.unshift(entry);
+            saveDailyLogs(logs);
+            showToast(`Saved "${entry.mealName}" (${entry.calories} kcal) to Today's Log!`, "success");
+        });
+
+        function updateDailyLogUI() {
+            const logs = getDailyLogs();
+            logBadgeCount.textContent = logs.length;
+
+            let sumCal = 0, sumPro = 0, sumCarb = 0, sumFat = 0, sumFib = 0;
+            logs.forEach((entry) => {
+                sumCal += entry.calories;
+                sumPro += entry.protein;
+                sumCarb += entry.carbs;
+                sumFat += entry.fat;
+                sumFib += entry.fiber;
+            });
+
+            headerCalCount.textContent = sumCal.toLocaleString();
+            document.getElementById("drawer-cal-total").textContent = sumCal.toLocaleString();
+            document.getElementById("drawer-protein-total").textContent = Math.round(sumPro);
+            document.getElementById("drawer-carbs-total").textContent = Math.round(sumCarb);
+            document.getElementById("drawer-fat-total").textContent = Math.round(sumFat);
+            document.getElementById("drawer-fiber-total").textContent = Math.round(sumFib);
+
+            const calPct = Math.min(100, Math.round((sumCal / DAILY_CAL_GOAL) * 100));
+            const proPct = Math.min(100, Math.round((sumPro / DAILY_PROTEIN_GOAL) * 100));
+            document.getElementById("drawer-cal-bar").style.width = `${calPct}%`;
+            document.getElementById("drawer-protein-bar").style.width = `${proPct}%`;
+
+            // Render logged meal cards
+            loggedMealsList.innerHTML = "";
+            if (logs.length === 0) {
+                loggedMealsList.innerHTML = `
+                    <div class="text-center py-12 px-4 space-y-2">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
+                            <i class="fa-solid fa-utensils text-lg"></i>
+                        </div>
+                        <p class="font-bold text-slate-700 text-sm">No meals logged yet today</p>
+                        <p class="text-xs text-slate-500">Scan a thali and click "Save to Today's Log" to track your daily macros.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            logs.forEach((entry) => {
+                const card = document.createElement("div");
+                card.className = "p-3.5 rounded-2xl border border-slate-200 bg-white shadow-2xs space-y-2";
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <span class="text-[11px] font-semibold text-slate-400">${entry.time} • ${entry.itemCount} items</span>
+                            <h4 class="font-bold text-sm text-slate-900">${escapeHtml(entry.mealName)}</h4>
+                        </div>
+                        <button type="button" data-id="${entry.id}" class="delete-log-entry text-slate-400 hover:text-rose-600 p-1 rounded-lg transition cursor-pointer" title="Delete entry">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 text-xs">
+                        <span class="font-extrabold text-saffron-600">${entry.calories} kcal</span>
+                        <div class="flex items-center gap-2 font-semibold text-slate-600">
+                            <span>P: ${entry.protein}g</span>
+                            <span>C: ${entry.carbs}g</span>
+                            <span>F: ${entry.fat}g</span>
+                        </div>
+                    </div>
+                `;
+                loggedMealsList.appendChild(card);
+            });
+
+            document.querySelectorAll(".delete-log-entry").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const id = btn.getAttribute("data-id");
+                    const updated = getDailyLogs().filter(item => item.id !== id);
+                    saveDailyLogs(updated);
+                    showToast("Meal removed from today's log.", "info");
+                });
+            });
+        }
+
+        // Drawer Open/Close Controls
+        function openDrawer() {
+            logDrawerBackdrop.classList.remove("hidden");
+            logDrawer.classList.remove("translate-x-full");
+        }
+
+        function closeDrawer() {
+            logDrawer.classList.add("translate-x-full");
+            logDrawerBackdrop.classList.add("hidden");
+        }
+
+        openLogBtn.addEventListener("click", openDrawer);
+        closeLogBtn.addEventListener("click", closeDrawer);
+        doneLogBtn.addEventListener("click", closeDrawer);
+        logDrawerBackdrop.addEventListener("click", closeDrawer);
+
+        clearLogBtn.addEventListener("click", () => {
+            saveDailyLogs([]);
+            showToast("Cleared today's nutrition log.", "info");
+        });
+
+        // Utility: Escape HTML to prevent XSS from dynamic text
+        function escapeHtml(str) {
+            if (!str) return "";
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // Initialize on load
+        window.addEventListener("DOMContentLoaded", () => {
+            const options = { weekday: "short", month: "short", day: "numeric" };
+            document.getElementById("today-date-label").textContent = new Date().toLocaleDateString("en-IN", options);
+            updateDailyLogUI();
+        });
+    </script>
+</body>
+</html>
